@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { provideApiConfiguration } from './api/api-configuration';
 import { routes } from './app.routes';
 
-const API_ROOT_URL = 'https://localhost:7295';
+const API_ROOT_URL = 'http://127.0.0.1:8080';
 
 export const appConfig: ApplicationConfig = {
   providers: [

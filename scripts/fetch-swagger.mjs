@@ -4,21 +4,55 @@ import https from "node:https";
 import path from "node:path";
 
 const projectRoot = process.cwd();
-const defaultUrl = "https://localhost:7295/swagger/v1/swagger.json";
+const defaultUrl = "http://localhost:8080/openapi.json";
 const outputFile = path.join(projectRoot, "openapi/swagger.json");
 const tempOutputFile = `${outputFile}.tmp`;
 const outputDirectory = path.dirname(outputFile);
 
 const sourceUrl = new URL(process.env.OPENAPI_SPEC_URL ?? defaultUrl);
-const swaggerContents = await downloadSpec(sourceUrl);
+const candidateUrls = buildCandidateUrls(sourceUrl);
 
 await fs.mkdir(outputDirectory, { recursive: true });
-await fs.writeFile(tempOutputFile, swaggerContents, "utf8");
-await fs.rename(tempOutputFile, outputFile);
 
-console.log(
-  `Downloaded OpenAPI spec from ${sourceUrl.href} to ${path.basename(outputFile)}`,
-);
+try {
+  const { swaggerContents, downloadedFromUrl } =
+    await downloadSpecFromCandidates(candidateUrls);
+
+  await fs.writeFile(tempOutputFile, swaggerContents, "utf8");
+  await fs.rename(tempOutputFile, outputFile);
+
+  console.log(
+    `Downloaded OpenAPI spec from ${downloadedFromUrl.href} to ${path.basename(outputFile)}`,
+  );
+} catch (error) {
+  if (!(await hasCachedSpec(outputFile))) {
+    throw new Error(
+      `Failed to download OpenAPI spec from ${sourceUrl.href} and no cached spec was found at ${outputFile}. Start the API server or set OPENAPI_SPEC_URL.`,
+      { cause: error },
+    );
+  }
+
+  console.warn(
+    `Failed to download OpenAPI spec from ${sourceUrl.href}. Using cached spec at ${path.basename(outputFile)} instead. ${toErrorMessage(error)}`,
+  );
+}
+
+async function downloadSpecFromCandidates(urls) {
+  let lastError = null;
+
+  for (const url of urls) {
+    try {
+      return {
+        swaggerContents: await downloadSpec(url),
+        downloadedFromUrl: url,
+      };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError;
+}
 
 async function downloadSpec(url, redirectsRemaining = 5) {
   return new Promise((resolve, reject) => {
@@ -93,4 +127,33 @@ function isLoopbackHost(hostname) {
   return (
     hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1"
   );
+}
+
+function buildCandidateUrls(sourceUrl) {
+  const urls = [sourceUrl];
+
+  if (sourceUrl.hostname === "localhost") {
+    const ipv4Url = new URL(sourceUrl);
+    ipv4Url.hostname = "127.0.0.1";
+    urls.push(ipv4Url);
+  }
+
+  return urls;
+}
+
+async function hasCachedSpec(filePath) {
+  try {
+    const stats = await fs.stat(filePath);
+    return stats.isFile() && stats.size > 0;
+  } catch {
+    return false;
+  }
+}
+
+function toErrorMessage(error) {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return String(error);
 }

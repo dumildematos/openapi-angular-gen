@@ -1,0 +1,120 @@
+@let students = studentsState();
+@let currentStudent = selectedStudent();
+@let progress = progressState();
+
+<main class="students-page">
+  <section class="panel hero">
+    <div>
+      <p class="eyebrow">Students</p>
+      <h1>Student Roster</h1>
+      <p class="summary">
+        Browse the driving-school students exposed by the generated OpenAPI client and inspect each student's lesson progress.
+      </p>
+
+      <div class="actions">
+        <button type="button" class="action-button" (click)="reloadStudents()">
+          Refresh roster
+        </button>
+        <p class="endpoint">{{ rootUrl }}{{ listPath }}</p>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <article class="stat-card">
+        <span>Total</span>
+        <strong>{{ totalStudents() }}</strong>
+      </article>
+      <article class="stat-card">
+        <span>Active</span>
+        <strong>{{ activeStudents() }}</strong>
+      </article>
+      <article class="stat-card">
+        <span>Selectable</span>
+        <strong>{{ selectableStudents() }}</strong>
+      </article>
+    </div>
+  </section>
+
+  <section class="content-grid">
+    <section class="panel">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Roster</p>
+          <h2>Available students</h2>
+        </div>
+      </div>
+
+      @if (students.isLoading) {
+        <p class="message">Loading the student roster from the API.</p>
+      } @else if (students.error) {
+        <p class="message message-error">{{ students.error }}</p>
+      } @else if (!students.students.length) {
+        <p class="message">No students were returned by the API.</p>
+      } @else {
+        <div class="student-list">
+          @for (student of students.students; track student.trackId) {
+            <button
+              type="button"
+              class="student-card"
+              [class.is-selected]="student.id === selectedStudentId()"
+              [disabled]="student.id === null"
+              (click)="selectStudent(student)">
+              <span class="student-initials">{{ student.initials }}</span>
+              <span class="student-copy">
+                <strong>{{ student.name }}</strong>
+                <small>{{ student.email }}</small>
+              </span>
+              <span class="status-pill" [class.is-active]="student.active">
+                {{ student.statusLabel }}
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="panel">
+      <p class="eyebrow">Progress</p>
+
+      @if (currentStudent) {
+        <h2>{{ currentStudent.name }}</h2>
+        <p class="summary detail-copy">{{ currentStudent.email }}</p>
+
+        @if (progress.isLoading) {
+          <p class="message">Loading progress summary.</p>
+        } @else if (progress.error) {
+          <p class="message message-error">{{ progress.error }}</p>
+        } @else if (progress.progress) {
+          <div class="progress-grid">
+            <article class="progress-card">
+              <span>Total lessons</span>
+              <strong>{{ progress.progress.totalLessons }}</strong>
+            </article>
+            <article class="progress-card">
+              <span>Completed</span>
+              <strong>{{ progress.progress.completedLessons }}</strong>
+            </article>
+            <article class="progress-card">
+              <span>Pending</span>
+              <strong>{{ progress.progress.pendingLessons }}</strong>
+            </article>
+            <article class="progress-card">
+              <span>Canceled</span>
+              <strong>{{ progress.progress.canceledLessons }}</strong>
+            </article>
+          </div>
+
+          <div class="completion-band">
+            <span>Completion rate</span>
+            <strong>{{ progress.progress.completionRate }}%</strong>
+          </div>
+        } @else {
+          <p class="message">Select a student to see their lesson progress.</p>
+        }
+      } @else {
+        <h2>No student selected</h2>
+        <p class="message">Choose a student with a valid ID to load progress information.</p>
+      }
+    </section>
+  </section>
+</main>
